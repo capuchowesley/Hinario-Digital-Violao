@@ -7,6 +7,7 @@
 <meta name="description" content="Aplicativo para aprender hinos no violão em estilo fingerstyle. Mostra uma tablatura rolando com linha de reprodução, o braço do violão com uma mão e dedos numerados e toca o arranjo: melodia nas cordas agudas, baixo na tônica do acorde, notas do acorde nos contratempos e baixos de passagem, tudo em primeira posição. Parecido com vídeos de tablatura guiada e com tabs fingerstyle.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;500;600;700&display=swap">
 <style>
+[hidden]{display:none!important}
 /* Layout: uma coluna de celular. Braço com mão no topo, tablatura rolando no meio, letra e controles embaixo. */
 :root{
   --bg:#07080b; --panel:#0c0f12; --panel2:#11161a; --line:#1b3b36; --fg:#e9edf0; --mut:#8896a0; --dim:#4b5861;
@@ -72,6 +73,18 @@ input[type=range]{width:100%;accent-color:var(--play);margin:0;height:22px}
 .sp{display:flex;gap:6px;margin-left:auto}
 .sp .chip{font-family:var(--f-num);font-size:12px;padding:7px 10px}
 .sp .chip[aria-pressed=true]{background:#13230a;border-color:var(--play);color:var(--play)}
+.recbar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;background:#2a0f12;border:1px solid #6b1d25;color:#ffd9dc;font-size:14px}
+.recbar[hidden]{display:none}
+.recbar b{font-family:var(--f-num)}
+.recbar .dot{width:10px;height:10px;border-radius:50%;background:#ff4d5a;animation:rp 1s infinite}
+.recbar button{margin-left:auto}
+@keyframes rp{50%{opacity:.25}}
+.chip.rec{border-color:#6b1d25;color:#ff8d96}
+.chip.rec[aria-pressed=true]{background:#3a1015;border-color:#ff4d5a;color:#ffd9dc}
+.chip.big{padding:12px 18px;font-size:15px;font-weight:600;background:var(--play);color:#0b1200;border-color:var(--play)}
+.sheet .in.rv{height:auto;max-height:92%;overflow:auto}
+.rbody{padding:0 14px 16px;display:flex;flex-direction:column;gap:10px}
+.rbody video{width:100%;max-height:52vh;border-radius:12px;background:#000}
 .seg{display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap}
 .seg .lab{font-size:12px;color:var(--mut)}
 .legend{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:12px;color:var(--mut)}
@@ -95,10 +108,6 @@ input[type=range]{width:100%;accent-color:var(--play);margin:0;height:22px}
 .load{padding:40px 16px;text-align:center;color:var(--mut)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<style>[hidden]{display:none!important}</style>
-</head>
-<body>
-
 
 <div class="app" id="app">
   <div class="top">
@@ -106,6 +115,7 @@ input[type=range]{width:100%;accent-color:var(--play);margin:0;height:22px}
     <button class="pick" id="pick" aria-label="Escolher hino"><span class="num" id="hnum">---</span><span class="ttl" id="htitle">Carregando…</span><span class="chev">▾</span></button>
     <button class="sq" id="next" aria-label="Próximo hino">›</button>
   </div>
+  <div class="recbar" id="recbar" hidden><span class="dot"></span><span>Gravando <b id="recTime">0:00</b></span><button class="chip" id="recStop">Parar</button></div>
   <div class="facts" id="facts"></div>
   <div class="stage">
     <div class="now"><div class="nm" id="cname">–</div><div class="sh" id="cshape"></div><div class="nx" id="cnext"></div></div>
@@ -128,6 +138,7 @@ input[type=range]{width:100%;accent-color:var(--play);margin:0;height:22px}
     <div class="opts">
       <button class="chip" id="oHand" aria-pressed="true">Mão</button>
       <button class="chip" id="oFlip" aria-pressed="true">Mi grave em cima</button>
+      <button class="chip rec" id="oRec" aria-pressed="false">● Gravar vídeo</button>
       <div class="seg" id="colors" role="group" aria-label="Cores"><span class="lab">Cores</span><button class="chip" data-c="string" aria-pressed="true">Cordas</button><button class="chip" data-c="finger" aria-pressed="false">Dedos</button><button class="chip" data-c="none" aria-pressed="false">Sem cor</button></div>
     </div>
     <div class="legend" id="legend"></div>
@@ -135,6 +146,17 @@ input[type=range]{width:100%;accent-color:var(--play);margin:0;height:22px}
   <p class="note" id="note"></p>
 </div>
 
+<div class="sheet" id="recSheet" hidden>
+  <div class="in rv" role="dialog" aria-label="Vídeo gravado">
+    <div class="hd"><b style="flex:1;font-size:17px">Vídeo gravado</b><button class="x" id="recClose" aria-label="Fechar">✕</button></div>
+    <div class="rbody">
+      <video id="recVid" controls playsinline></video>
+      <p class="note" id="recInfo"></p>
+      <div class="row"><button class="chip big" id="recSave">Salvar no celular</button><button class="chip" id="recShare" hidden>Compartilhar</button></div>
+      <p class="note" id="recMsg" aria-live="polite"></p>
+    </div>
+  </div>
+</div>
 <div class="sheet" id="sheet" hidden>
   <div class="in" role="dialog" aria-label="Escolher hino">
     <div class="hd"><input type="search" id="q" placeholder="Número ou título do hino" autocomplete="off"><button class="x" id="close" aria-label="Fechar">✕</button></div>
@@ -159,6 +181,7 @@ const $=id=>document.getElementById(id);
 let IDX=[],H=null,notes=[],pz=[],spans=[],words=[],capoOn=false;
 let handOn=true,flip=true,colorMode='string';
 let playing=false,pos=0,speed=1,loop=false,lyrOn=true,seeking=false;
+let recDest=null,rec=null,recUrl=null,recBlob=null,recExt='mp4';
 let ctx=null,master=null,anchorT=0,anchorPos=0,schedIdx=0,visIdx=0,lastFrame=0;
 const bufCache=new Map(),chunks=new Map(),live=new Set(),strSrc=[null,null,null,null,null,null];
 const capoEff=()=>capoOn&&H?H.cap:0;
@@ -172,6 +195,7 @@ function ensureAudio(){
   const comp=ctx.createDynamicsCompressor(); comp.threshold.value=-14; comp.ratio.value=4; comp.attack.value=.004; comp.release.value=.25;
   master=ctx.createGain(); master.gain.value=.85;
   master.connect(lp); lp.connect(comp); comp.connect(ctx.destination);
+  try{ recDest=ctx.createMediaStreamDestination(); comp.connect(recDest); }catch(e){ recDest=null; }
 }
 function ksBuffer(midi){
   if(bufCache.has(midi)) return bufCache.get(midi);
@@ -211,6 +235,7 @@ async function fetchChunk(c){
 let loadToken=0;
 async function loadHino(n){
   const tk=++loadToken;
+  if(rec) cancelRec();
   const it=IDX.find(x=>x.n===n)||IDX[0]; stop(true);
   $('hnum').textContent=String(it.n).padStart(3,'0'); $('htitle').textContent=it.t.replace(/\.\.\.$/,'…');
   let h;
@@ -463,6 +488,150 @@ function drawNeck(dt,tms){
   badges.forEach(f=>f());
 }
 
+
+/* ---------- gravação de vídeo ---------- */
+const recC=document.createElement('canvas');
+const UIF="'Outfit',system-ui,-apple-system,'Segoe UI',sans-serif";
+function pickMime(){
+  const c=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  for(const m of c){ try{ if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m)) return m; }catch(e){} }
+  return '';
+}
+function recMsg(t){ $('recMsg').textContent=t||''; }
+function updateRecUi(){
+  const on=!!rec;
+  $('recbar').hidden=!on; $('oRec').textContent=on?'■ Parar gravação':'● Gravar vídeo';
+  $('oRec').setAttribute('aria-pressed',on);
+}
+function startRec(){
+  if(!H||rec) return;
+  if(!window.MediaRecorder||!recC.captureStream){ alert0('Este navegador não consegue gravar vídeo. Tente o Chrome ou o Safari atualizados.'); return; }
+  ensureAudio();
+  const mime=pickMime();
+  const W=720, nh=Math.round(W*neckC.clientHeight/neckC.clientWidth/2)*2, th=Math.round(W*tabC.clientHeight/tabC.clientWidth/2)*2;
+  const top=250, lyr=170, bar=70;
+  recC.width=W; recC.height=Math.round((top+nh+16+th+lyr+bar)/2)*2;
+  rec={mime,chunks:[],t0:performance.now(),lastUi:0,ending:false,stopping:false,cancel:false,loop:loop,nh,th,top,W};
+  try{
+    const parts=[...recC.captureStream(30).getVideoTracks()];
+    if(recDest) parts.push(...recDest.stream.getAudioTracks());
+    const opts={videoBitsPerSecond:3500000,audioBitsPerSecond:128000}; if(mime) opts.mimeType=mime;
+    rec.mr=new MediaRecorder(new MediaStream(parts),opts);
+  }catch(e){ rec=null; alert0('Não foi possível iniciar a gravação neste aparelho.'); return; }
+  const r=rec;
+  r.mr.ondataavailable=e=>{ if(e.data&&e.data.size) r.chunks.push(e.data); };
+  r.mr.onstop=()=>finishRec(r);
+  loop=false; $('oLoop').setAttribute('aria-pressed','false');
+  drawRec(); r.mr.start(500);
+  seekTo(0); play(); updateRecUi();
+}
+function alert0(t){ $('note').textContent=t; }
+function stopRec(manual){
+  if(!rec||rec.stopping) return; rec.stopping=true; clearTimeout(rec.tail);
+  if(playing) stop();
+  try{ rec.mr.stop(); }catch(e){ finishRec(rec); }
+}
+function cancelRec(){ if(!rec) return; rec.cancel=true; stopRec(true); }
+function finishRec(r){
+  if(rec!==r) return; rec=null;
+  loop=r.loop; $('oLoop').setAttribute('aria-pressed',loop);
+  if(ctx) killAll(); playing=false; setIcon(); seekTo(0); updateRecUi();
+  if(r.cancel) return;
+  const type=(r.mr.mimeType||r.mime||'video/webm').split(';')[0];
+  const blob=new Blob(r.chunks,{type});
+  if(!blob.size){ alert0('A gravação saiu vazia. Tente de novo.'); return; }
+  recExt=type.indexOf('mp4')>=0?'mp4':'webm'; recBlob=blob;
+  if(recUrl) URL.revokeObjectURL(recUrl); recUrl=URL.createObjectURL(blob);
+  const v=$('recVid'); v.src=recUrl;
+  const sec=Math.round((performance.now()-r.t0)/1000);
+  $('recInfo').textContent='Hino '+String(H.n).padStart(3,'0')+' · '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+' · '+(blob.size/1048576).toFixed(1)+' MB · '+recExt.toUpperCase();
+  recMsg(''); let canShare=false;
+  try{ canShare=!!(navigator.canShare&&navigator.canShare({files:[new File([blob],'x.'+recExt,{type})]})); }catch(e){}
+  $('recShare').hidden=!canShare;
+  $('recSheet').hidden=false;
+}
+function recFileName(){ return 'hino-'+String(H.n).padStart(3,'0')+'-violao.'+recExt; }
+async function saveVideo(){
+  if(!recBlob) return;
+  const name=recFileName();
+  if(window.claude){
+    let dl=null; try{ dl=await window.claude.use('downloads'); }catch(e){}
+    if(!dl){ recMsg('Salvar não está disponível nesta tela. Abra a página no navegador do celular ou use Compartilhar.'); return; }
+    try{ await dl.save({filename:name,data:recBlob}); recMsg('Pronto. Confirme o salvamento quando o aparelho pedir.'); }
+    catch(e){
+      const c=e&&e.code;
+      recMsg(c==='declined'?'Download cancelado.':c==='host_unavailable'?'Este aplicativo não salva arquivos. Abra a página no navegador do celular.':c==='rate_limited'?'Aguarde um instante e toque de novo.':'Não foi possível salvar aqui ('+(c||'erro')+').');
+    }
+    return;
+  }
+  const a=document.createElement('a'); a.href=recUrl; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  recMsg('Download iniciado. Procure em Downloads ou Arquivos. Se não aparecer, use Compartilhar ou segure o vídeo.');
+}
+async function shareVideo(){
+  if(!recBlob) return;
+  try{ await navigator.share({files:[new File([recBlob],recFileName(),{type:recBlob.type})],title:'Hino '+H.n+' no violão'}); }
+  catch(e){ if(e&&e.name!=='AbortError') recMsg('Não foi possível compartilhar. Use Salvar.'); }
+}
+function lyricLines(g,maxW){
+  // mesmas palavras da letra na tela, quebradas em linhas
+  const out=[]; if(!words.length) return out;
+  const c=Math.max(0,curWord), wds=[]; let cur=null,wi=0;
+  words.forEach((w,i)=>{ if(w[2]===0||w[2]===1||!cur){ cur=[]; wds.push(cur); } cur.push(i); if(w[2]===0||w[2]===3) cur=null; if(i===c) wi=wds.length-1; });
+  const from=Math.max(0,wi-3), to=Math.min(wds.length,wi+7); let line=[],lw=0; const sp=g.measureText(' ').width+6;
+  for(let k=from;k<to;k++){
+    const parts=[]; let ww=0;
+    wds[k].forEach((i,j)=>{ if(j>0){ const hw=g.measureText('-').width; parts.push({t:'-',w:hw,h:true}); ww+=hw; } const tw=g.measureText(words[i][1]).width; parts.push({t:words[i][1],w:tw,i}); ww+=tw; });
+    if(line.length&&lw+sp+ww>maxW){ out.push({line,lw}); line=[]; lw=0; }
+    line.push({parts,ww}); lw+=(line.length>1?sp:0)+ww;
+  }
+  if(line.length) out.push({line,lw});
+  return out;
+}
+function drawRec(){
+  const r=rec, g=recC.getContext('2d'), W=r.W, Hh=recC.height;
+  g.fillStyle='#07080b'; g.fillRect(0,0,W,Hh);
+  const grd=g.createRadialGradient(W/2,0,0,W/2,0,700); grd.addColorStop(0,'#16191f'); grd.addColorStop(1,'rgba(7,8,11,0)'); g.fillStyle=grd; g.fillRect(0,0,W,Hh);
+  // cabeçalho
+  g.textBaseline='alphabetic'; g.textAlign='left';
+  g.fillStyle='#b8f53c'; g.font='700 40px '+FNUM; const nm=String(H.n).padStart(3,'0'); g.fillText(nm,36,72);
+  const nw=g.measureText(nm).width; g.fillStyle='#e9edf0'; g.font='600 36px '+UIF;
+  let title=H.t; const maxT=W-72-nw-24; while(g.measureText(title).width>maxT&&title.length>4) title=title.slice(0,-2); if(title!==H.t) title=title.trim()+'…';
+  g.fillText(title,36+nw+24,72);
+  g.fillStyle='#8896a0'; g.font='500 25px '+UIF;
+  const key=H.skey===H.okey?('Tom '+H.okey):capoOn?('Capotraste '+H.cap+'ª casa · soa em '+H.okey):('Tom adaptado '+H.skey+' (original '+H.okey+')');
+  g.fillText(key+'  ·  '+H.ts[0]+'/'+H.ts[1]+'  ·  ♩ = '+Math.round(H.bpm),36,116);
+  // acorde
+  const ci=spans[chordIdxAt(Math.max(0,pos))], nx=spans[chordIdxAt(Math.max(0,pos))+1];
+  g.fillStyle='#fff'; g.font='700 84px '+FNUM; g.shadowColor='rgba(140,61,255,.6)'; g.shadowBlur=26; g.fillText(NAMES[ci.c],36,212); g.shadowBlur=0;
+  const cw=g.measureText(NAMES[ci.c]).width; g.fillStyle='#8896a0'; g.font='500 26px '+FNUM; g.fillText('baixo '+PCN[(ROOT[ci.c]+capoEff())%12],36+cw+22,212);
+  g.textAlign='right'; g.fillStyle='#8896a0'; g.font='500 26px '+UIF; if(nx){ g.fillText('Próximo',W-36-g.measureText(NAMES[nx.c]).width-60+30,212); g.fillStyle='#fff'; g.font='700 38px '+FNUM; g.fillText(NAMES[nx.c],W-36,212); } else { g.fillText('Final',W-36,212); }
+  g.textAlign='left';
+  // braço
+  g.save(); rr(g,18,r.top,W-36,r.nh,22); g.clip(); g.fillStyle='#0b0d10'; g.fillRect(18,r.top,W-36,r.nh);
+  g.drawImage(neckC,18,r.top,W-36,r.nh); g.restore();
+  g.strokeStyle='#181d22'; g.lineWidth=2; rr(g,18,r.top,W-36,r.nh,22); g.stroke();
+  // tablatura
+  const ty=r.top+r.nh+16;
+  g.save(); rr(g,18,ty,W-36,r.th,20); g.clip(); g.drawImage(tabC,18,ty,W-36,r.th); g.restore();
+  g.strokeStyle='#1b3b36'; g.lineWidth=2; rr(g,18,ty,W-36,r.th,20); g.stroke();
+  // letra
+  const ly=ty+r.th+58; g.font='500 42px '+UIF; g.textBaseline='alphabetic';
+  if(lyrOn){
+    const lines=lyricLines(g,W-72); const lh=56;
+    lines.slice(0,2).forEach((L,li)=>{
+      let x=(W-L.lw)/2; const y=ly+li*lh; const sp=g.measureText(' ').width+6;
+      L.line.forEach((wd,wk)=>{ if(wk>0) x+=sp; wd.parts.forEach(p=>{
+        if(p.h){ g.fillStyle='#3b474f'; }
+        else if(p.i<curWord) g.fillStyle='#5b6a73'; else if(p.i===curWord) g.fillStyle='#fff'; else g.fillStyle='#8896a0';
+        if(!p.h&&p.i===curWord){ g.save(); g.shadowColor='#8c3dff'; g.shadowBlur=22; g.fillText(p.t,x,y); g.restore(); }
+        g.fillText(p.t,x,y); x+=p.w; }); });
+    });
+  }
+  // progresso
+  const py=Hh-44, pw=W-72, pr=Math.max(0,Math.min(1,pos/H.end));
+  g.fillStyle='#232b31'; rr(g,36,py,pw,8,4); g.fill(); g.fillStyle='#b8f53c'; rr(g,36,py,Math.max(8,pw*pr),8,4); g.fill();
+}
+
 function frame(tms){
   const dt=Math.min(.05,Math.max(.001,(tms-lastFrame)/1000)); lastFrame=tms;
   if(H){
@@ -471,10 +640,14 @@ function frame(tms){
       while(visIdx<notes.length&&notes[visIdx].t<=pos){
         const n=notes[visIdx]; wob[n.s]=1; if(n.g>0) hand.flash[n.g-1]=1; visIdx++;
       }
-      if(pos>=H.end+.3){ if(loop){ pos=0; play(); } else { playing=false; setIcon(); seekTo(0); } }
+      if(pos>=H.end+.3){
+        if(rec){ if(!rec.ending){ rec.ending=true; pos=H.end; playing=false; setIcon(); rec.tail=setTimeout(()=>stopRec(false),1800); } }
+        else if(loop){ pos=0; play(); } else { playing=false; setIcon(); seekTo(0); }
+      }
       updateHud(false);
     }
     drawNeck(dt,tms); drawTab();
+    if(rec){ drawRec(); if(tms-rec.lastUi>400){ rec.lastUi=tms; const sec=Math.floor((performance.now()-rec.t0)/1000); $('recTime').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'); } }
   }
   requestAnimationFrame(frame);
 }
@@ -527,6 +700,13 @@ $('oHand').addEventListener('click',()=>{ handOn=!handOn; applyPrefs(); savePref
 $('oFlip').addEventListener('click',()=>{ flip=!flip; applyPrefs(); savePrefs(); });
 $('colors').addEventListener('click',e=>{ const b=e.target.closest('[data-c]'); if(!b) return; colorMode=b.dataset.c; applyPrefs(); savePrefs(); });
 applyPrefs();
+$('oRec').addEventListener('click',()=>{ if(rec) stopRec(true); else startRec(); });
+$('recStop').addEventListener('click',()=>stopRec(true));
+$('recSave').addEventListener('click',saveVideo);
+$('recShare').addEventListener('click',shareVideo);
+function closeRec(){ $('recSheet').hidden=true; try{ $('recVid').pause(); }catch(e){} }
+$('recClose').addEventListener('click',closeRec);
+$('recSheet').addEventListener('click',e=>{ if(e.target===$('recSheet')) closeRec(); });
 $('pick').addEventListener('click',openSheet);
 $('close').addEventListener('click',closeSheet);
 $('sheet').addEventListener('click',e=>{ if(e.target===$('sheet')) closeSheet(); });
@@ -538,7 +718,7 @@ document.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'&&e.target.type==='search'){ if(e.key==='Escape') closeSheet(); return; }
   if(e.code==='Space'){ e.preventDefault(); if(playing) stop(); else play(); }
 });
-document.addEventListener('visibilitychange',()=>{ if(document.hidden&&playing) stop(); });
+document.addEventListener('visibilitychange',()=>{ if(document.hidden&&playing){ if(rec) stopRec(true); else stop(); } });
 window.addEventListener('hashchange',()=>{ const m=/^#hino-(\d+)$/.exec(location.hash); if(m&&H&&+m[1]!==H.n) loadHino(+m[1]); });
 
 fetch('data/index.json').then(r=>r.json()).then(d=>{
