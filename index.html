@@ -373,8 +373,10 @@ const wob=new Float32Array(6);
 const SKIN='#edbf9d',OUT='#4a3022';
 function rr(g,x,y,w,h,r){ g.beginPath(); if(g.roundRect) g.roundRect(x,y,w,h,r); else g.rect(x,y,w,h); }
 function noteCol(n){ return colorMode==='string'?SCOL[n.s]:colorMode==='finger'?(n.g>0?FCOL[n.g-1]:'#f4f6f8'):'#c9ff4a'; }
+const HAND_ALPHA=.58;
+const handLayer=document.createElement('canvas');
 function drawNeck(dt,tms){
-  const {g,w,h}=fit(neckC);
+  let {g,w,h}=fit(neckC);
   g.clearRect(0,0,w,h);
   const capo=capoEff();
   const xNut=w-40, span=w-52, neckT=34, neckB=172, gapS=(neckB-neckT-26)/5, yBot=neckB-13, yTop=neckT+13;
@@ -425,7 +427,10 @@ function drawNeck(dt,tms){
   const kk=1-Math.exp(-dt*13);
   for(let k=0;k<4;k++) hand.flash[k]*=Math.exp(-dt*3.3);
   if(!handOn){ for(let k=0;k<4;k++) if(press[k]) badge(k,press[k].x,press[k].y); return; }
-  // ---- mão ----
+  // ---- mão (camada própria, composta com transparência) ----
+  const mainG=g, dprH=neckC.width/w;
+  if(handLayer.width!==neckC.width||handLayer.height!==neckC.height){ handLayer.width=neckC.width; handLayer.height=neckC.height; }
+  g=handLayer.getContext('2d'); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,handLayer.width,handLayer.height); g.setTransform(dprH,0,0,dprH,0,0);
   const palmW=126, palmH=104, palmTop=h-palmH-14;
   const pts=press.filter(Boolean);
   const hxT=pts.length?pts.reduce((a,p)=>a+p.x,0)/pts.length+8:xNut-130;
@@ -453,6 +458,8 @@ function drawNeck(dt,tms){
     for(const u of [.45,.72]){ const px=b.x+(t.x-b.x)*u, py=b.y+(t.y-b.y)*u; if(Math.hypot(t.x-b.x,t.y-b.y)>46){ g.beginPath(); g.moveTo(px-7,py); g.lineTo(px+7,py); g.stroke(); } }
     if(press[k]) badges.push(()=>badge(k,t.x,t.y-7));
   }
+  g=mainG;
+  mainG.save(); mainG.setTransform(1,0,0,1,0,0); mainG.globalAlpha=HAND_ALPHA; mainG.drawImage(handLayer,0,0); mainG.restore();
   badges.forEach(f=>f());
 }
 
