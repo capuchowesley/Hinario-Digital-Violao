@@ -90,14 +90,24 @@ def finger_assign(notes):
     return notes
 
 
+def feas(g,pos,pose):
+    """alcance da mão: dedos em ordem (indicador<=médio<=...) e sem esticar além da distância natural entre dedos."""
+    fg=pos[1]
+    if fg==0: return True
+    for h in range(1,5):
+        if h==g or not pose[h] or pose[h][1]==0 or pose[h][0]==pos[0]: continue
+        d=(pose[h][1]-fg) if h>g else (fg-pose[h][1])
+        if d<0 or d>abs(h-g): return False
+    return True
+
 def simulate_poses(allv, spans):
-    """Mão ancorada no formato do acorde. Devolve lista de (t, (p1..p4)) e preenche n['g']."""
+    """Mão ancorada no formato do acorde; desfaz o formato quando o alcance humano não permite e volta depois."""
     ps=[]; st={'last':None,'lt':-1.0}
     def emit(t,pose):
         enc=tuple(-1 if pose[g] is None else pose[g][0]*8+pose[g][1] for g in range(1,5))
         if enc!=st['last']:
             t=max(float(t),st['lt']); ps.append((t,enc)); st['last']=enc; st['lt']=t
-    stats={'borrow':0,'notes':0}
+    stats={'borrow':0,'notes':0,'broken':0,'rootmoved':0}
     for (a,e,cname) in spans:
         a=float(a); e=float(e)
         fr=V[cname][2]; fi=V[cname][3]
@@ -105,21 +115,36 @@ def simulate_poses(allv, spans):
         for s_ in range(6):
             if fi[s_]>0 and fr[s_]>0: anchors[fi[s_]]=(s_,fr[s_])
         ns=[n for n in allv if a<=float(n['t'])<e]
-        rootf=None
+        root_pos=None
         bn=[n for n in ns if n['role']==1]
-        if bn:
-            for g_,(s_,f_) in anchors.items():
-                if (s_,f_)==(bn[0]['s'],bn[0]['f']): rootf=g_
+        if bn and (bn[0]['s'],bn[0]['f']) in anchors.values(): root_pos=(bn[0]['s'],bn[0]['f'])
         pose={g:anchors.get(g) for g in range(1,5)}
         lock={g:-1.0 for g in range(1,5)}
         emit(a,pose)
+        def restore(t):
+            locked={g:(pose[g] if lock[g]>t else None) for g in range(1,5)}
+            tgt=dict(locked)
+            # dedo que segura a tônica continua nela
+            if root_pos:
+                for g in range(1,5):
+                    if pose[g]==root_pos and locked[g] is None: tgt[g]=root_pos
+            for g in range(1,5):
+                if tgt[g] is not None or lock[g]>t: continue
+                p=anchors.get(g)
+                if p is None: continue
+                if root_pos and p==root_pos and root_pos in tgt.values(): continue
+                if any(q and q[0]==p[0] and q!=p for q in tgt.values()): continue
+                if feas(g,p,tgt): tgt[g]=p
+            if tgt!=pose:
+                for g in range(1,5): pose[g]=tgt[g]
+                emit(t,pose)
         for n in ns:
             t=float(n['t']); s_=n['s']; f_=n['f']
             hold=0.5 if n['role'] in (2,3) else min(max(float(n.get('d',0.5)),0.5),2.0)
-            # devolver dedos emprestados cujo tempo acabou
             exp=sorted((lock[g],g) for g in range(1,5) if lock[g]>=0 and lock[g]<=t)
             for lt,g in exp:
-                pose[g]=anchors.get(g); lock[g]=-1.0; emit(lt,pose)
+                lock[g]=-1.0; pose[g]=None; restore(lt)
+            restore(t)
             stats['notes']+=1
             if f_==0:
                 n['g']=0
@@ -130,21 +155,38 @@ def simulate_poses(allv, spans):
             cur=[g for g in range(1,5) if pose[g]==(s_,f_)]
             if cur:
                 g=cur[0]; n['g']=g
-                if pose[g]!=anchors.get(g): lock[g]=max(lock[g],t+hold)
+                if pose[g]!=anchors.get(g) and pose[g]!=root_pos: lock[g]=max(lock[g],t+hold)
                 continue
-            best=None
-            for g in range(1,5):
-                if lock[g]>t: continue
-                if g==rootf and not (pose[g] and pose[g][0]==s_): continue
-                cost=0.6*abs(g-min(f_,4))
-                home=anchors.get(g)
-                if home is not None and pose[g]==home: cost+= 0.3 if home[0]==s_ else 1.6
-                for h_ in range(1,5):
-                    if h_!=g and pose[h_] and pose[h_][0]!=s_ and (g-h_)*(f_-pose[h_][1])<0: cost+=4
-                if pose[g]: cost+=0.1*abs(pose[g][1]-f_)
-                if best is None or cost<best[0]: best=(cost,g)
+            def choose(allow_root=False,only_feas=True):
+                best=None
+                for g in range(1,5):
+                    if lock[g]>t: continue
+                    if not allow_root and root_pos and pose[g]==root_pos and pose[g][0]!=s_: continue
+                    tmp=dict(pose); tmp[g]=None
+                    if only_feas and not feas(g,(s_,f_),tmp): continue
+                    cost=0.6*abs(g-min(f_,4))
+                    home=anchors.get(g)
+                    if home is not None and pose[g]==home: cost+= 0.3 if home[0]==s_ else 1.6
+                    if pose[g]: cost+=0.1*abs(pose[g][1]-f_)
+                    if best is None or cost<best[0]: best=(cost,g)
+                return best
+            best=choose()
             if best is None:
-                g=min((x for x in range(1,5) if x!=rootf),key=lambda x:lock[x]); 
+                # 1) desfaz o formato do acorde (mantém só a tônica)
+                for g in range(1,5):
+                    if pose[g] and pose[g]!=root_pos and lock[g]<=t: pose[g]=None
+                emit(t,pose); stats['broken']+=1
+                best=choose()
+            if best is None and root_pos:
+                # 2) a tônica passa para o indicador e o resto fica livre para o alcance
+                rg=[g for g in range(1,5) if pose[g]==root_pos]
+                if rg and rg[0]!=1 and lock[1]<=t and pose[1] is None:
+                    pose[rg[0]]=None; pose[1]=root_pos; stats['rootmoved']+=1
+                    emit(t,pose); best=choose()
+            if best is None:
+                best=choose(allow_root=True,only_feas=False)
+            if best is None:
+                g=min(range(1,5),key=lambda x:lock[x])
             else: g=best[1]
             if anchors.get(g) is not None and pose[g]==anchors[g] and anchors[g][0]!=s_: stats['borrow']+=1
             for h_ in range(1,5):
@@ -232,6 +274,14 @@ def build(path):
         sp=span_at(t); root=V[sp[2]][0]
         bp=bass_any(root,45)
         if bp is None: continue
+        if bp[1]>0:
+            mx=max([m['f'] for m in melnotes if sp[0]<=m['t']<sp[1]]+[0])
+            if mx>bp[1]+3:
+                iv=V[sp[2]][1]
+                for off in (0,iv[2],iv[1]):
+                    pc=(root+off)%12
+                    o=[x for x in range(4) if OPEN[x]%12==pc]
+                    if o: bp=(o[0],0,OPEN[o[0]]); break
         m=mel_at(t)
         # evita colisão de corda com melodia que soa na mesma corda
         if m and m['s']==bp[0] and m['t']<=t: continue
