@@ -98,6 +98,7 @@ def feas(g,pos,pose):
         if h==g or not pose[h] or pose[h][1]==0 or pose[h][0]==pos[0]: continue
         d=(pose[h][1]-fg) if h>g else (fg-pose[h][1])
         if d<0 or d>abs(h-g): return False
+        if d==0 and ((h>g and pose[h][0]<pos[0]) or (h<g and pose[h][0]>pos[0])): return False
     return True
 
 def simulate_poses(allv, spans):
@@ -159,12 +160,17 @@ def simulate_poses(allv, spans):
                 continue
             def choose(allow_root=False,only_feas=True):
                 best=None
+                tg=min(f_,4)
+                fut=[m for m in allv if m['f']==f_ and m['s']!=s_ and t<float(m['t'])<=t+hold+0.01]
+                lo=any(m['s']<s_ for m in fut); hi=any(m['s']>s_ for m in fut)
+                if lo and not hi: tg=min(4,tg+1)
+                elif hi and not lo: tg=max(1,tg-1)
                 for g in range(1,5):
                     if lock[g]>t: continue
                     if not allow_root and root_pos and pose[g]==root_pos and pose[g][0]!=s_: continue
                     tmp=dict(pose); tmp[g]=None
                     if only_feas and not feas(g,(s_,f_),tmp): continue
-                    cost=0.6*abs(g-min(f_,4))
+                    cost=0.6*abs(g-tg)
                     home=anchors.get(g)
                     if home is not None and pose[g]==home: cost+= 0.3 if home[0]==s_ else 1.6
                     if pose[g]: cost+=0.1*abs(pose[g][1]-f_)

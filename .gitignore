@@ -1,3 +1,11 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# NUNCA envie chaves de assinatura
+keystore.properties
+*.jks
+*.keystore
+android/app/build/
+android/build/
+android/.gradle/

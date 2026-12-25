@@ -3,12 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hinário no Violão</title>
-<meta name="description" content="Aplicativo para aprender hinos no violão em estilo fingerstyle. Mostra uma tablatura rolando com linha de reprodução, o braço do violão com uma mão e dedos numerados e toca o arranjo: melodia nas cordas agudas, baixo na tônica do acorde, notas do acorde nos contratempos e baixos de passagem, tudo em primeira posição. Parecido com vídeos de tablatura guiada e com tabs fingerstyle.">
+<title>Hinário Fingerstyle</title>
+<meta name="description" content="Aprenda hinos no violão em estilo fingerstyle: tablatura rolando, braço com as notas tocadas e áudio do arranjo, tudo em primeira posição.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Outfit:wght@400;500;600;700&display=swap">
+<meta name="theme-color" content="#07080b">
+<meta name="color-scheme" content="dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hinário Fingerstyle">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 [hidden]{display:none!important}
-/* Layout: uma coluna de celular. Braço com mão no topo, tablatura rolando no meio, letra e controles embaixo. */
+/* Layout: uma coluna de celular. Braço no topo, tablatura rolando no meio, letra e controles embaixo. */
 :root{
   --bg:#07080b; --panel:#0c0f12; --panel2:#11161a; --line:#1b3b36; --fg:#e9edf0; --mut:#8896a0; --dim:#4b5861;
   --play:#b8f53c; --glow:#8c3dff; --glow2:#c4a0ff; --amber:#f0a73a;
@@ -136,9 +146,9 @@ input[type=range]{width:100%;accent-color:var(--play);margin:0;height:22px}
       <div class="sp" id="speeds"><button class="chip" data-s="0.6" aria-pressed="false">0,6×</button><button class="chip" data-s="0.8" aria-pressed="false">0,8×</button><button class="chip" data-s="1" aria-pressed="true">1×</button></div>
     </div>
     <div class="opts">
-      <button class="chip" id="oHand" aria-pressed="true">Mão</button>
       <button class="chip" id="oFlip" aria-pressed="true">Mi grave em cima</button>
       <button class="chip rec" id="oRec" aria-pressed="false">● Gravar vídeo</button>
+      <button class="chip" id="oInstall" hidden>⤓ Instalar app</button>
       <div class="seg" id="colors" role="group" aria-label="Cores"><span class="lab">Cores</span><button class="chip" data-c="string" aria-pressed="true">Cordas</button><button class="chip" data-c="finger" aria-pressed="false">Dedos</button><button class="chip" data-c="none" aria-pressed="false">Sem cor</button></div>
     </div>
     <div class="legend" id="legend"></div>
@@ -179,7 +189,7 @@ const ROLEVEL=[.9,.95,.5,.75];
 const $=id=>document.getElementById(id);
 
 let IDX=[],H=null,notes=[],pz=[],spans=[],words=[],capoOn=false;
-let handOn=true,flip=true,colorMode='string';
+let flip=true,colorMode='string';
 let playing=false,pos=0,speed=1,loop=false,lyrOn=true,seeking=false;
 let recDest=null,rec=null,recUrl=null,recBlob=null,recExt='mp4';
 let ctx=null,master=null,anchorT=0,anchorPos=0,schedIdx=0,visIdx=0,lastFrame=0;
@@ -247,7 +257,7 @@ async function loadHino(n){
   notes=[]; for(let i=0;i<h.nt.length;i+=5) notes.push({t:h.nt[i],s:h.nt[i+1],f:h.nt[i+2],r:h.nt[i+3],g:h.nt[i+4]});
   pz=[]; for(let i=0;i<h.pz.length;i+=5) pz.push({t:h.pz[i],p:[h.pz[i+1],h.pz[i+2],h.pz[i+3],h.pz[i+4]]});
   words=h.lyr||[]; pos=0; schedIdx=visIdx=0; curChordSpan=-1; curWord=-2;
-  hand.init=false;
+
   $('tot').textContent=H.ms.length+' compassos'; $('seek').value=0;
   paintFacts(); updateHud(true);
   try{ localStorage.setItem('hv-last',String(h.n)); }catch(e){}
@@ -393,13 +403,10 @@ function drawTab(){
 
 const FN=5;
 const FCOL=['#4da3ff','#34d27b','#f5a524','#ff5d8f'];
-const hand={x:0,tips:[{x:0,y:0},{x:0,y:0},{x:0,y:0},{x:0,y:0}],flash:[0,0,0,0],init:false};
+const flashS=new Float32Array(6);
 const wob=new Float32Array(6);
-const SKIN='#edbf9d',OUT='#4a3022';
 function rr(g,x,y,w,h,r){ g.beginPath(); if(g.roundRect) g.roundRect(x,y,w,h,r); else g.rect(x,y,w,h); }
 function noteCol(n){ return colorMode==='string'?SCOL[n.s]:colorMode==='finger'?(n.g>0?FCOL[n.g-1]:'#f4f6f8'):'#c9ff4a'; }
-const HAND_ALPHA=.58;
-const handLayer=document.createElement('canvas');
 function drawNeck(dt,tms){
   let {g,w,h}=fit(neckC);
   g.clearRect(0,0,w,h);
@@ -435,57 +442,32 @@ function drawNeck(dt,tms){
     g.stroke();
   }
   g.restore();
-  // dedos ativos (coordenadas já giradas)
-  const press=[null,null,null,null];
-  if(pz.length){
-    let lo=0,hi=pz.length-1; while(lo<hi){const m=(lo+hi+1)>>1; if(pz[m].t<=look) lo=m; else hi=m-1;}
-    const P=pz[lo].p;
-    for(let k=0;k<4;k++){ if(P[k]>=0){ const ss=P[k]>>3, ff=P[k]&7; const q=tr(fx(ff),sy(ss)); press[k]={x:q.x,y:q.y,s:ss,col:colorMode==='string'?SCOL[ss]:colorMode==='finger'?FCOL[k]:'#e5484d'}; } }
+  // notas soando agora: uma marca por corda (sem mostrar o desenho do acorde)
+  const CAP=[1.0,1.6,.5,.5], T=pos;
+  const kfl=Math.exp(-dt*3.3); for(let i=0;i<6;i++) flashS[i]*=kfl;
+  if(notes.length){
+    let lo=0,hi=notes.length-1; while(lo<hi){const m=(lo+hi+1)>>1; if(notes[m].t<=T+0.02) lo=m; else hi=m-1;}
+    const seen=new Set();
+    for(let i=lo;i>=0&&i>lo-40&&seen.size<6;i--){
+      const n=notes[i]; if(n.t>T+0.02||seen.has(n.s)) continue; seen.add(n.s);
+      let end=n.t+CAP[n.r];
+      for(let j=i+1;j<notes.length&&notes[j].t<end;j++) if(notes[j].s===n.s){ end=notes[j].t; break; }
+      if(T>=end+0.12) continue;
+      const al=T<end?1:Math.max(0,1-(T-end)/0.12);
+      const open=n.f===0, q=open?{x:xNut+26,y:sy(n.s)}:tr(fx(n.f),sy(n.s));
+      if(open){ const t2=tr(xNut,sy(n.s)); q.y=t2.y; }
+      const col=colorMode==='string'?SCOL[n.s]:colorMode==='finger'?(n.g>0?FCOL[n.g-1]:'#f4f6f8'):'#e5484d';
+      const fl=flashS[n.s];
+      g.save(); g.globalAlpha=al;
+      if(fl>0.03){ g.shadowColor='rgba(170,110,255,'+Math.min(1,fl)+')'; g.shadowBlur=26*fl; }
+      g.beginPath(); g.arc(q.x,q.y,open?11:12,0,7);
+      if(open){ g.fillStyle='rgba(7,8,11,.88)'; g.fill(); g.restore(); g.save(); g.globalAlpha=al; g.lineWidth=2.4; g.strokeStyle=colorMode==='none'?'#e5484d':col; g.beginPath(); g.arc(q.x,q.y,open?11:12,0,7); g.stroke(); }
+      else { g.fillStyle=col; g.fill(); g.restore(); g.save(); g.globalAlpha=al; g.lineWidth=1.8; g.strokeStyle='#fff'; g.beginPath(); g.arc(q.x,q.y,12,0,7); g.stroke(); }
+      g.fillStyle='#fff'; g.font='700 13px '+FNUM; g.textAlign='center'; g.textBaseline='middle';
+      g.fillText(open?'0':(n.g>0?String(n.g):String(n.f)),q.x,q.y+.5);
+      g.restore();
+    }
   }
-  const badge=(k,x,y)=>{
-    const fl=hand.flash[k], col=press[k].col;
-    g.save(); if(fl>0.03){ g.shadowColor='rgba(170,110,255,'+Math.min(1,fl)+')'; g.shadowBlur=26*fl; }
-    g.beginPath(); g.arc(x,y,12,0,7); g.fillStyle=col; g.fill(); g.restore();
-    g.lineWidth=1.8; g.strokeStyle='#fff'; g.beginPath(); g.arc(x,y,12,0,7); g.stroke();
-    g.fillStyle='#fff'; g.font='700 13px '+FNUM; g.textAlign='center'; g.textBaseline='middle'; g.fillText(String(k+1),x,y+.5);
-  };
-  const kk=1-Math.exp(-dt*13);
-  for(let k=0;k<4;k++) hand.flash[k]*=Math.exp(-dt*3.3);
-  if(!handOn){ for(let k=0;k<4;k++) if(press[k]) badge(k,press[k].x,press[k].y); return; }
-  // ---- mão (camada própria, composta com transparência) ----
-  const mainG=g, dprH=neckC.width/w;
-  if(handLayer.width!==neckC.width||handLayer.height!==neckC.height){ handLayer.width=neckC.width; handLayer.height=neckC.height; }
-  g=handLayer.getContext('2d'); g.setTransform(1,0,0,1,0,0); g.clearRect(0,0,handLayer.width,handLayer.height); g.setTransform(dprH,0,0,dprH,0,0);
-  const palmW=126, palmH=104, palmTop=h-palmH-14;
-  const pts=press.filter(Boolean);
-  const hxT=pts.length?pts.reduce((a,p)=>a+p.x,0)/pts.length+8:xNut-130;
-  if(!hand.init){ hand.x=hxT; hand.init=true; hand.tips.forEach(t=>{t.x=hxT;t.y=palmTop-18;}); }
-  hand.x+=(hxT-hand.x)*(1-Math.exp(-dt*8));
-  const hxm=Math.max(palmW/2+4,Math.min(w-palmW/2-4,hand.x));
-  const baseOff=[34.5,11.5,-11.5,-34.5];
-  const bases=baseOff.map(o=>({x:hxm+o,y:palmTop+22}));
-  g.lineCap='round';
-  g.beginPath(); g.moveTo(hxm+palmW/2-16,palmTop+66); g.lineTo(hxm+palmW/2+6,palmTop+14); g.strokeStyle=OUT; g.lineWidth=25; g.stroke(); g.strokeStyle='#e3b08c'; g.lineWidth=22; g.stroke();
-  const pg=g.createLinearGradient(0,palmTop,0,palmTop+palmH); pg.addColorStop(0,'#f1c7a6'); pg.addColorStop(1,'#dba885');
-  rr(g,hxm-palmW/2,palmTop,palmW,palmH,34); g.fillStyle=pg; g.fill(); g.lineWidth=1.6; g.strokeStyle=OUT; g.stroke();
-  for(let k=0;k<4;k++){
-    const tgt=press[k]?{x:press[k].x,y:press[k].y+7}:{x:bases[k].x,y:palmTop-20+[0,-5,-3,3][k]};
-    const t=hand.tips[k]; t.x+=(tgt.x-t.x)*kk; t.y+=(tgt.y-t.y)*kk;
-  }
-  const badges=[];
-  for(const k of [3,2,1,0]){
-    const b=bases[k],t=hand.tips[k];
-    g.lineCap='round'; g.beginPath(); g.moveTo(b.x,b.y); g.lineTo(t.x,t.y);
-    g.strokeStyle=OUT; g.lineWidth=24.5; g.stroke();
-    g.strokeStyle=SKIN; g.lineWidth=21.5; g.stroke();
-    g.strokeStyle='rgba(255,255,255,.22)'; g.lineWidth=4; g.beginPath(); g.moveTo(b.x-4,b.y); g.lineTo(t.x-4,t.y); g.stroke();
-    g.strokeStyle='rgba(74,48,34,.45)'; g.lineWidth=1;
-    for(const u of [.45,.72]){ const px=b.x+(t.x-b.x)*u, py=b.y+(t.y-b.y)*u; if(Math.hypot(t.x-b.x,t.y-b.y)>46){ g.beginPath(); g.moveTo(px-7,py); g.lineTo(px+7,py); g.stroke(); } }
-    if(press[k]) badges.push(()=>badge(k,t.x,t.y-7));
-  }
-  g=mainG;
-  mainG.save(); mainG.setTransform(1,0,0,1,0,0); mainG.globalAlpha=HAND_ALPHA; mainG.drawImage(handLayer,0,0); mainG.restore();
-  badges.forEach(f=>f());
 }
 
 
@@ -554,6 +536,22 @@ function recFileName(){ return 'hino-'+String(H.n).padStart(3,'0')+'-violao.'+re
 async function saveVideo(){
   if(!recBlob) return;
   const name=recFileName();
+  if(window.AndroidBridge&&AndroidBridge.beginSave){
+    // aplicativo Android: grava direto em Filmes/Hinario Fingerstyle
+    try{
+      let r=String(AndroidBridge.beginSave(name,recBlob.type||'video/mp4'));
+      if(r.indexOf('ok')!==0) throw new Error(r);
+      const CH=393216; // múltiplo de 3 para base64 sem preenchimento no meio
+      for(let o=0;o<recBlob.size;o+=CH){
+        const buf=new Uint8Array(await recBlob.slice(o,o+CH).arrayBuffer()); let bin='';
+        for(let i=0;i<buf.length;i+=8192) bin+=String.fromCharCode.apply(null,buf.subarray(i,i+8192));
+        r=String(AndroidBridge.appendSave(btoa(bin))); if(r.indexOf('ok')!==0) throw new Error(r);
+      }
+      r=String(AndroidBridge.endSave());
+      recMsg(r.indexOf('ok')===0?'Vídeo salvo na galeria, em Filmes/Hinario Fingerstyle.':'Não foi possível salvar o vídeo.');
+    }catch(e){ try{ AndroidBridge.abortSave(); }catch(_){} recMsg('Não foi possível salvar o vídeo neste aparelho.'); }
+    return;
+  }
   if(window.claude){
     let dl=null; try{ dl=await window.claude.use('downloads'); }catch(e){}
     if(!dl){ recMsg('Salvar não está disponível nesta tela. Abra a página no navegador do celular ou use Compartilhar.'); return; }
@@ -638,7 +636,7 @@ function frame(tms){
     if(playing&&ctx){
       pos=anchorPos+(ctx.currentTime-anchorT)/secQ();
       while(visIdx<notes.length&&notes[visIdx].t<=pos){
-        const n=notes[visIdx]; wob[n.s]=1; if(n.g>0) hand.flash[n.g-1]=1; visIdx++;
+        const n=notes[visIdx]; wob[n.s]=1; flashS[n.s]=1; visIdx++;
       }
       if(pos>=H.end+.3){
         if(rec){ if(!rec.ending){ rec.ending=true; pos=H.end; playing=false; setIcon(); rec.tail=setTimeout(()=>stopRec(false),1800); } }
@@ -684,19 +682,18 @@ $('speeds').addEventListener('click',e=>{
   if(playing&&ctx){ anchorPos=pos; anchorT=ctx.currentTime; }
   speed=ns; document.querySelectorAll('#speeds .chip').forEach(x=>x.setAttribute('aria-pressed',x===b));
 });
-function savePrefs(){ try{ localStorage.setItem('hv-prefs',JSON.stringify({handOn,flip,colorMode})); }catch(e){} }
+function savePrefs(){ try{ localStorage.setItem('hv-prefs',JSON.stringify({flip,colorMode})); }catch(e){} }
 function applyPrefs(){
-  $('oHand').setAttribute('aria-pressed',handOn); $('oFlip').setAttribute('aria-pressed',flip);
+  $('oFlip').setAttribute('aria-pressed',flip);
   document.querySelectorAll('#colors [data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===colorMode));
-  neckC.style.height=handOn?'330px':'205px';
+  neckC.style.height='205px';
   const lg=$('legend'); lg.innerHTML='';
   const dot=(c,t)=>{ const sp=document.createElement('span'); const i=document.createElement('i'); i.style.background=c; sp.appendChild(i); sp.appendChild(document.createTextNode(t)); lg.appendChild(sp); };
   if(colorMode==='string'){ lg.hidden=false; for(let i=0;i<6;i++) dot(SCOL[i],['Mi grave','Lá','Ré','Sol','Si','Mi agudo'][i]); }
   else if(colorMode==='finger'){ lg.hidden=false; ['indicador','médio','anelar','mindinho'].forEach((t,i)=>dot(FCOL[i],(i+1)+' '+t)); }
   else lg.hidden=true;
 }
-try{ const p=JSON.parse(localStorage.getItem('hv-prefs')||'null'); if(p){ handOn=p.handOn!==false; flip=p.flip!==false; if(['string','finger','none'].includes(p.colorMode)) colorMode=p.colorMode; } }catch(e){}
-$('oHand').addEventListener('click',()=>{ handOn=!handOn; applyPrefs(); savePrefs(); });
+try{ const p=JSON.parse(localStorage.getItem('hv-prefs')||'null'); if(p){ flip=p.flip!==false; if(['string','finger','none'].includes(p.colorMode)) colorMode=p.colorMode; } }catch(e){}
 $('oFlip').addEventListener('click',()=>{ flip=!flip; applyPrefs(); savePrefs(); });
 $('colors').addEventListener('click',e=>{ const b=e.target.closest('[data-c]'); if(!b) return; colorMode=b.dataset.c; applyPrefs(); savePrefs(); });
 applyPrefs();
@@ -728,6 +725,19 @@ fetch('data/index.json').then(r=>r.json()).then(d=>{
   loadHino(n&&IDX.some(h=>h.n===n)?n:IDX[0].n);
   requestAnimationFrame(frame);
 }).catch(()=>{ $('htitle').textContent='Não foi possível carregar os hinos'; });
+})();
+</script>
+<script>
+/* PWA: service worker (offline) e botão "Instalar app". Fora do https/localhost e dentro do app Android não faz nada. */
+(function(){
+  var native=location.hostname==='appassets.androidplatform.net';
+  if(!native&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'||location.hostname==='127.0.0.1')){
+    window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+  }
+  var ev=null,b=document.getElementById('oInstall');
+  window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); ev=e; if(b) b.hidden=false; });
+  window.addEventListener('appinstalled',function(){ ev=null; if(b) b.hidden=true; });
+  if(b) b.addEventListener('click',function(){ if(!ev) return; ev.prompt(); ev.userChoice.finally(function(){ ev=null; b.hidden=true; }); });
 })();
 </script>
 </body>

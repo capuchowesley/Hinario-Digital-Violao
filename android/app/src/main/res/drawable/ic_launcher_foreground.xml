@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone: braço do violão com cordas, trastes, dedo roxo e linha de reprodução verde.
+     Tudo dentro da zona segura (círculo de 66dp no centro de 108dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- trastes -->
+    <path android:strokeColor="#5A646B" android:strokeWidth="1.6" android:pathData="M33,34 L33,74" />
+    <path android:strokeColor="#5A646B" android:strokeWidth="1.6" android:pathData="M54,34 L54,74" />
+    <path android:strokeColor="#5A646B" android:strokeWidth="1.6" android:pathData="M75,34 L75,74" />
+    <!-- cordas -->
+    <path android:strokeColor="#D9E2E8" android:strokeWidth="1.2" android:pathData="M29,38 L79,38" />
+    <path android:strokeColor="#D9E2E8" android:strokeWidth="1.5" android:pathData="M29,46 L79,46" />
+    <path android:strokeColor="#D9E2E8" android:strokeWidth="1.8" android:pathData="M29,54 L79,54" />
+    <path android:strokeColor="#D9E2E8" android:strokeWidth="2.1" android:pathData="M29,62 L79,62" />
+    <path android:strokeColor="#D9E2E8" android:strokeWidth="2.4" android:pathData="M29,70 L79,70" />
+    <!-- linha de reprodução -->
+    <path android:fillColor="#B8F53C" android:pathData="M41,30 h3.6 v48 h-3.6 z" />
+    <!-- dedos -->
+    <path android:fillColor="#8C3DFF" android:pathData="M64.5,46 m-7.2,0 a7.2,7.2 0 1,0 14.4,0 a7.2,7.2 0 1,0 -14.4,0" />
+    <path android:fillColor="#FF4D5A" android:pathData="M47.5,62 m-6,0 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+</vector>

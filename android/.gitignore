@@ -1,0 +1,11 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+keystore.properties
+*.jks
+*.keystore
+
+# o app web é copiado de ../ pelo tools/sync_www.py (ou pelo GitHub Actions)
+app/src/main/assets/www/

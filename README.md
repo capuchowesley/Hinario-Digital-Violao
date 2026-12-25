@@ -1,56 +1,40 @@
-# Hinário no Violão
+# Hinário Fingerstyle
 
-App web que ensina hinos no violão em estilo **fingerstyle**: toca o arranjo, mostra a tablatura rolando e uma mão no braço do violão com os dedos numerados.
+Aplicativo para aprender hinos no violão (fingerstyle): tablatura rolando com linha de reprodução, braço do violão
+mostrando as notas que estão soando (cordas soltas como `0`), áudio do arranjo, letra sincronizada e gravação de vídeo da tela.
+480 hinos arranjados automaticamente a partir de partituras MusicXML.
 
-Cada hino (480 no total) foi arranjado automaticamente a partir da partitura em 4 vozes (`.mxl`):
+Três formas de usar, todas a partir deste repositório:
 
-- **Melodia** (soprano) nas cordas agudas, em casas baixas.
-- **Baixo na tônica** do acorde nos tempos fortes.
-- **Notas do acorde nos contratempos**, de preferência em cordas soltas.
-- **Baixos de passagem** antes de cada troca de tônica.
-- **Acordes simples de 1ª posição** (C, D, E, G, A, Am, Em, Dm, G7, C7, D7, A7, E7, B7). O tom é adaptado para ficar perto da 1ª casa; quando possível, o app oferece o capotraste para voltar ao tom original.
-- **Mão que mantém o formato do acorde**: a tônica fica sempre pressionada e só os dedos necessários saem para fazer a melodia.
-
-No app: velocidade 0,6×/0,8×/1×, repetir, letra por sílaba, mostrar/ocultar a mão, inverter as cordas e cores por corda ou por dedo.
-
-## Rodar
-
-O app busca os dados com `fetch`, então precisa de um servidor (abrir o arquivo direto não funciona):
-
-```bash
-python3 -m http.server 8000
-# abra http://localhost:8000
-```
-
-Para publicar, ative o **GitHub Pages** (Settings → Pages → Deploy from a branch → `main` / root). Não há etapa de build.
-
-O áudio só começa depois de tocar em ▶ (regra dos navegadores). As fontes vêm do Google Fonts; sem internet o app usa fontes do sistema.
+| Versão | Como |
+|---|---|
+| **Site / PWA instalável** | GitHub Pages (raiz do repositório). No Chrome/Android: menu → *Instalar app* ou o botão **⤓ Instalar app**. No iPhone: Safari → Compartilhar → *Adicionar à Tela de Início*. Funciona offline depois da primeira visita. |
+| **APK** (instalação direta) | GitHub Actions → *Android (APK e AAB)* → artefato `hinario-fingerstyle-apk`. Veja `android/LEIA-ME-APK.md`. |
+| **AAB** (Google Play) | Mesmo workflow → artefato `hinario-fingerstyle-aab`. Precisa da chave de assinatura (instruções no mesmo arquivo). |
 
 ## Estrutura
 
-```
-index.html        app completo (HTML, CSS e JS em um só arquivo)
-data/             hinos já arranjados (index.json + hinos-0..11.json)
-src/
-  mxparse.py      leitor de MusicXML compactado (.mxl)
-  arrange.py      análise das 4 vozes, escolha de acordes e tom
-  finger.py       arranjo fingerstyle, digitação e poses da mão
-  build_data.py   gera data/ a partir dos .mxl
-mxl/              coloque aqui os .mxl e o index.json dos hinos
-```
+    index.html            app (HTML + CSS + JS em um arquivo)
+    manifest.webmanifest  PWA: nome, ícones, cores
+    sw.js                 service worker (offline). Aumente VERSION a cada publicação
+    icons/, favicon.ico   ícones do PWA (192, 512, maskable, Apple) e capturas para a instalação
+    data/                 hinos já arranjados (index.json + hinos-0..11.json)
+    docs/privacidade.html política de privacidade (exigida pela Play Store)
+    android/              projeto Android (APK/AAB), ícones, materiais da loja
+    .github/workflows/    build automático do APK e do AAB
+    src/ e mxl/           gerador dos dados a partir das partituras .mxl
 
-## Regerar os dados
+## PWA — publicar no GitHub Pages
 
-Coloque em `mxl/` os arquivos `001.mxl … 480.mxl` e o `index.json` (lista com `n`, `file`, `title`, `author`), depois:
+*Settings → Pages → Deploy from a branch → main / (root)*. O arquivo `.nojekyll` já está incluso.
+Ao mudar o app, aumente `VERSION` em `sw.js` para os aparelhos receberem a atualização.
 
-```bash
-python3 src/build_data.py
-```
+## Regerar os dados dos hinos
 
-Só usa a biblioteca padrão do Python 3. Também é possível apontar outra pasta: `HINOS_DIR=/caminho python3 src/build_data.py`.
+Coloque os `.mxl` em `mxl/` (não são versionados) e rode:
 
-## Observações
+    HINOS_DIR=mxl/ python3 -I src/build_data.py
 
-- Acordes, tom e digitação são calculados por regras e podem divergir do que um violonista escolheria em algum trecho.
-- O app toca cada hino uma vez, sem seguir os sinais de repetição e as casas 1 e 2 da partitura (use "Repetir").
-- Os dados em `data/` contêm melodia e letra dos hinos. Confirme os direitos antes de tornar o repositório público.
+## Aviso
+
+Confirme que você tem direito de distribuir as letras e músicas dos hinos antes de publicar em lojas.
