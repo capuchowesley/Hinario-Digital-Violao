@@ -35,13 +35,12 @@ jobs:
       - name: Preparar chave de assinatura
         id: sign
         env:
-          KS: ${{ secrets.KEYSTORE_BASE64 }}
           KSP: ${{ secrets.KEYSTORE_PASSWORD }}
           KA: ${{ secrets.KEY_ALIAS }}
           KP: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KS" ]; then
-            echo "$KS" | base64 -d > release.jks
+          if [ -n "$KSP" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -in release.jks.enc -out release.jks -pass pass:"$KSP"
             printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KSP" "$KA" "$KP" > keystore.properties
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
@@ -56,10 +55,10 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: hinario-violao-apk
+          name: hinario-fingerstyle-apk
           path: android/app/build/outputs/apk/release/*.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: hinario-violao-aab
+          name: hinario-fingerstyle-aab
           path: android/app/build/outputs/bundle/release/*.aab
