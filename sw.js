@@ -1,6 +1,6 @@
 /* Service worker do Hinário Fingerstyle: funciona offline depois da primeira visita.
    Ao publicar uma versão nova do app, aumente VERSION para os aparelhos atualizarem. */
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'hinario-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'favicon.ico',

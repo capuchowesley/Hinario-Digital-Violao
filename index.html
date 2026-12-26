@@ -514,13 +514,43 @@ function stopRec(manual){
   try{ rec.mr.stop(); }catch(e){ finishRec(rec); }
 }
 function cancelRec(){ if(!rec) return; rec.cancel=true; stopRec(true); }
-function finishRec(r){
+
+async function fixMp4Duration(blob,sec){
+  try{
+    const buf=new Uint8Array(await blob.arrayBuffer());
+    const dv=new DataView(buf.buffer);
+    const typeAt=o=>String.fromCharCode(buf[o],buf[o+1],buf[o+2],buf[o+3]); let movieTs=1000; for(let i=0;i+24<buf.length;i++){ if(typeAt(i+4)==='mvhd'){ movieTs=buf[i+8]===0?dv.getUint32(i+20):dv.getUint32(i+28); break; } }
+    function walk(start,end){
+      let o=start;
+      while(o+8<=end){
+        let size=dv.getUint32(o); const type=typeAt(o+4);
+        if(size===1) size=Number(dv.getBigUint64(o+8)); else if(size===0) size=end-o;
+        if(size<8||o+size>end+8) break;
+        if(type==='mvhd'||type==='mdhd'){
+          const v=buf[o+8];
+          if(v===0){ const ts=dv.getUint32(o+20); if(ts) dv.setUint32(o+24,Math.round(sec*ts)); }
+          else { const ts=dv.getUint32(o+28); if(ts) dv.setBigUint64(o+32,BigInt(Math.round(sec*ts))); }
+        }else if(type==='tkhd'){
+          const v=buf[o+8];
+          // duração do tkhd usa a escala do mvhd (1000 por padrão aqui); ajusta em walk do pai via data attr
+          if(v===0) dv.setUint32(o+28,Math.round(sec*movieTs)); else dv.setBigUint64(o+36,BigInt(Math.round(sec*movieTs)));
+        }else if(['moov','trak','mdia'].includes(type)){
+          walk(o+8,o+size);
+        }
+        o+=size;
+      }
+    }
+    walk(0,buf.length);
+    return new Blob([buf],{type:blob.type});
+  }catch(e){ return blob; }
+}
+async function finishRec(r){
   if(rec!==r) return; rec=null;
   loop=r.loop; $('oLoop').setAttribute('aria-pressed',loop);
   if(ctx) killAll(); playing=false; setIcon(); seekTo(0); updateRecUi();
   if(r.cancel) return;
   const type=(r.mr.mimeType||r.mime||'video/webm').split(';')[0];
-  const blob=new Blob(r.chunks,{type});
+  let blob=new Blob(r.chunks,{type}); const durSec=(performance.now()-r.t0)/1000; if(type.indexOf('mp4')>=0) blob=await fixMp4Duration(blob,durSec);
   if(!blob.size){ alert0('A gravação saiu vazia. Tente de novo.'); return; }
   recExt=type.indexOf('mp4')>=0?'mp4':'webm'; recBlob=blob;
   if(recUrl) URL.revokeObjectURL(recUrl); recUrl=URL.createObjectURL(blob);
