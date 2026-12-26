@@ -62,5 +62,5 @@ android {
 
 dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
-    implementation("com.android.billingclient:billing:7.1.1")
+    implementation("com.android.billingclient:billing:8.0.0")
 }
