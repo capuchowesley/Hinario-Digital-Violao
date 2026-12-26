@@ -260,7 +260,7 @@ async function loadHino(n){
   H=h; capoOn=false; $('oCapo').setAttribute('aria-pressed','false'); $('oCapo').hidden=!(h.cap>0);
   $('oCapo').textContent='Capotraste '+h.cap+'ª casa (tom original)';
   spans=h.ch.map(([a,d,c])=>({a,e:a+d,c}));
-  notes=[]; for(let i=0;i<h.nt.length;i+=5) notes.push({t:h.nt[i],s:h.nt[i+1],f:h.nt[i+2],r:h.nt[i+3],g:h.nt[i+4]});
+  notes=[]; FN=5; for(let i=0;i<h.nt.length;i+=5){ notes.push({t:h.nt[i],s:h.nt[i+1],f:h.nt[i+2],r:h.nt[i+3],g:h.nt[i+4]}); if(h.nt[i+2]>FN) FN=h.nt[i+2]; }
   pz=[]; for(let i=0;i<h.pz.length;i+=5) pz.push({t:h.pz[i],p:[h.pz[i+1],h.pz[i+2],h.pz[i+3],h.pz[i+4]]});
   words=h.lyr||[]; pos=0; schedIdx=visIdx=0; curChordSpan=-1; curWord=-2;
 
@@ -407,7 +407,7 @@ function drawTab(){
   g.save(); g.shadowColor='#b8f53c'; g.shadowBlur=14; g.fillStyle='#c9ff4a'; g.fillRect(ph-1.5,yS(5)-20,3,yS(0)-yS(5)+40); g.restore();
 }
 
-const FN=5;
+let FN=5; // casas desenhadas: ajusta ao hino (alguns usam até a 7ª)
 const FCOL=['#4da3ff','#34d27b','#f5a524','#ff5d8f'];
 const flashS=new Float32Array(6);
 const wob=new Float32Array(6);
