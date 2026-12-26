@@ -251,7 +251,8 @@ public class MainActivity extends Activity {
         QueryProductDetailsParams.Product prod = QueryProductDetailsParams.Product.newBuilder()
                 .setProductId(PRO_PRODUCT).setProductType(BillingClient.ProductType.INAPP).build();
         billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder()
-                .setProductList(Collections.singletonList(prod)).build(), (r, details) -> {
+                .setProductList(Collections.singletonList(prod)).build(), (r, result) -> {
+            java.util.List<ProductDetails> details = result == null ? null : result.getProductDetailsList();
             if (r.getResponseCode() != BillingClient.BillingResponseCode.OK || details == null || details.isEmpty()) {
                 proResult(false, "Produto Pro ainda não disponível na Google Play.");
                 return;
