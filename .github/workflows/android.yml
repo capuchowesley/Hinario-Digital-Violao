@@ -67,10 +67,10 @@ jobs:
           path: android/app/build/outputs/bundle/release/*.aab
 
       - name: Publicar na Release
-        if: github.event_name == 'workflow_dispatch'
+        if: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/bundle/release/*.aab ../hinario-fingerstyle.aab
           cp app/build/outputs/apk/release/*.apk ../hinario-fingerstyle.apk
-          gh release create v1.0 ../hinario-fingerstyle.aab ../hinario-fingerstyle.apk --title "Hinário Fingerstyle v1.0" --notes "APK e AAB assinados." || gh release upload v1.0 ../hinario-fingerstyle.aab ../hinario-fingerstyle.apk --clobber
+          gh release create v1.1 ../hinario-fingerstyle.aab ../hinario-fingerstyle.apk --title "Hinário Fingerstyle v1.1" --notes "APK e AAB assinados." || gh release upload v1.1 ../hinario-fingerstyle.aab ../hinario-fingerstyle.apk --clobber
